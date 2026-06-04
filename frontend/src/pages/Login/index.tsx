@@ -16,11 +16,8 @@ const Login: React.FC = () => {
       await login(values);
       message.success('登录成功');
       navigate('/');
-    } catch {
-      message.success('登录成功（模拟模式）');
-      localStorage.setItem('token', 'mock-token');
-      localStorage.setItem('user', JSON.stringify({ id: 1, username: values.username, name: '管理员', role: 'admin' }));
-      navigate('/');
+    } catch (error) {
+      message.error('登录失败，请检查用户名和密码');
     }
   };
 
@@ -100,7 +97,6 @@ const Login: React.FC = () => {
           form={form}
           onFinish={handleLogin}
           size="large"
-          initialValues={{ username: 'admin', password: 'admin123' }}
         >
           <Form.Item
             name="username"
@@ -147,7 +143,7 @@ const Login: React.FC = () => {
 
         <div style={{ textAlign: 'center' }}>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            默认账号: admin / admin123
+            请使用管理员分配的账号登录
           </Text>
         </div>
       </Card>
