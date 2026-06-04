@@ -1,23 +1,17 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import client from '../api/client';
-import type { LoginRequest, LoginResponse } from '../types';
-
-interface User {
-  id: number;
-  username: string;
-  name: string;
-  role: string;
-}
+import type { LoginRequest, LoginResponse, UserInfo } from '../types';
 
 interface AuthState {
   token: string | null;
-  user: User | null;
+  user: UserInfo | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (credentials: LoginRequest) => Promise<void>;
   logout: () => void;
   checkAuth: () => boolean;
+  fetchUserInfo: () => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -32,18 +26,29 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true });
         try {
           const response = await client.post<LoginResponse>('/auth/login', credentials);
-          const { access_token, user } = response.data;
+          const { access_token } = response.data;
           localStorage.setItem('token', access_token);
-          localStorage.setItem('user', JSON.stringify(user));
           set({
             token: access_token,
-            user,
             isAuthenticated: true,
             isLoading: false,
           });
+          // Fetch user info after login
+          await get().fetchUserInfo();
         } catch (error) {
           set({ isLoading: false });
           throw error;
+        }
+      },
+
+      fetchUserInfo: async () => {
+        try {
+          const response = await client.get<UserInfo>('/auth/me');
+          const user = response.data;
+          localStorage.setItem('user', JSON.stringify(user));
+          set({ user });
+        } catch (error) {
+          console.error('Failed to fetch user info:', error);
         }
       },
 

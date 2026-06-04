@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Card, Row, Col, Select, Spin, Tag, Empty, Badge } from 'antd';
+import { Card, Row, Col, Select, Spin, Tag, Empty, Badge, message } from 'antd';
 import {
   CheckCircleOutlined,
   WarningOutlined,
@@ -12,89 +12,11 @@ import {
 } from '@ant-design/icons';
 import ReactECharts from 'echarts-for-react';
 import dayjs from 'dayjs';
-import { getOverview, getHeatmap, getRank, getTrend, getAlerts } from '../../api/dashboard';
+import { getOverview, getHeatmap, getRank, getTrend } from '../../api/dashboard';
+import { getAlerts } from '../../api/alerts';
 import type { OverviewData, HeatmapItem, TrendItem, RankItem, AlertItem } from '../../types';
 
 const COLORS = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4', '#ea7ccc'];
-
-const BASE_NAMES = [
-  '龙山一基地', '龙山二基地', '龙山三基地', '龙山四基地',
-  '新拓一基地', '新拓二基地', '新拓三基地', '新拓四基地', '新拓五基地',
-];
-
-const MODULE_NAMES = [
-  '工步一', '工步二', '工步三', '工步四', '工步五',
-  '工步六', '工步七', '工步八', '工步九', '工步十', '工步十一',
-];
-
-const generateMockOverview = (month: string): OverviewData => ({
-  overall_coverage: 87.5,
-  longshan_avg: 91.2,
-  xintuo_avg: 83.8,
-  failed_steps: 23,
-  alert_count: 7,
-  base_count: 9,
-  module_count: 11,
-  total_steps: 990,
-  passed_steps: 866,
-  month,
-});
-
-const generateMockHeatmap = (): HeatmapItem[] => {
-  const items: HeatmapItem[] = [];
-  BASE_NAMES.forEach((baseName, baseIdx) => {
-    MODULE_NAMES.forEach((moduleName, moduleIdx) => {
-      items.push({
-        base_name: baseName,
-        module_name: moduleName,
-        coverage_rate: Math.round(60 + Math.random() * 35 + (baseIdx < 4 ? 5 : 0)),
-        base_id: baseIdx + 1,
-        module_id: moduleIdx + 1,
-      });
-    });
-  });
-  return items;
-};
-
-const generateMockRank = (): RankItem[] =>
-  BASE_NAMES.map((name, idx) => ({
-    base_id: idx + 1,
-    base_name: name,
-    base_type: idx < 4 ? 'longshan' as const : 'xintuo' as const,
-    coverage_rate: Math.round(75 + Math.random() * 20),
-    passed_steps: Math.round(80 + Math.random() * 15),
-    total_steps: 110,
-    rank: idx + 1,
-  })).sort((a, b) => b.coverage_rate - a.coverage_rate).map((item, idx) => ({ ...item, rank: idx + 1 }));
-
-const generateMockTrend = (): TrendItem[] => {
-  const items: TrendItem[] = [];
-  const months = ['2025-01', '2025-02', '2025-03', '2025-04', '2025-05', '2025-06'];
-  BASE_NAMES.forEach((name, baseIdx) => {
-    let base = 70 + Math.random() * 15;
-    months.forEach((month) => {
-      base += (Math.random() - 0.3) * 5;
-      base = Math.max(60, Math.min(98, base));
-      items.push({
-        month,
-        base_name: name,
-        coverage_rate: Math.round(base * 10) / 10,
-        base_id: baseIdx + 1,
-      });
-    });
-  });
-  return items;
-};
-
-const generateMockAlerts = (): AlertItem[] => [
-  { id: 1, base_id: 3, base_name: '龙山三基地', module_id: 5, module_name: '工步五', severity: 'critical', type: 'threshold_breach', title: '覆盖率跌破阈值', message: '龙山三基地工步五覆盖率降至62%，低于70%阈值', is_resolved: false, resolved_by: '', resolved_at: '', created_at: '2025-06-02T10:30:00' },
-  { id: 2, base_id: 7, base_name: '新拓三基地', module_id: 2, module_name: '工步二', severity: 'critical', type: 'step_failed', title: '关键工步审核失败', message: '新拓三基地工步二关键项审核未通过', is_resolved: false, resolved_by: '', resolved_at: '', created_at: '2025-06-02T09:15:00' },
-  { id: 3, base_id: 5, base_name: '新拓一基地', module_id: 8, module_name: '工步八', severity: 'warning', type: 'coverage_drop', title: '覆盖率下降明显', message: '新拓一基地工步八覆盖率较上月下降8%', is_resolved: false, resolved_by: '', resolved_at: '', created_at: '2025-06-01T16:45:00' },
-  { id: 4, base_id: 2, base_name: '龙山二基地', module_id: 11, module_name: '工步十一', severity: 'warning', type: 'data_missing', title: '数据缺失警告', message: '龙山二基地工步十一部分数据未提交', is_resolved: false, resolved_by: '', resolved_at: '', created_at: '2025-06-01T14:20:00' },
-  { id: 5, base_id: 9, base_name: '新拓五基地', module_id: 3, module_name: '工步三', severity: 'info', type: 'coverage_drop', title: '覆盖率小幅波动', message: '新拓五基地工步三覆盖率波动在合理范围内', is_resolved: false, resolved_by: '', resolved_at: '', created_at: '2025-06-01T11:00:00' },
-  { id: 6, base_id: 4, base_name: '龙山四基地', module_id: 6, module_name: '工步六', severity: 'info', type: 'threshold_breach', title: '即将触及阈值', message: '龙山四基地工步六覆盖率接近70%阈值', is_resolved: false, resolved_by: '', resolved_at: '', created_at: '2025-05-31T17:30:00' },
-  { id: 7, base_id: 8, base_name: '新拓四基地', module_id: 1, module_name: '工步一', severity: 'warning', type: 'step_failed', title: '工步审核异常', message: '新拓四基地工步一存在3项待整改', is_resolved: false, resolved_by: '', resolved_at: '', created_at: '2025-05-31T15:10:00' },
-];
 
 const Dashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
@@ -116,17 +38,21 @@ const Dashboard: React.FC = () => {
         getAlerts({ is_resolved: false }),
       ]);
 
-      setOverview(overviewRes.status === 'fulfilled' ? overviewRes.value : generateMockOverview(month));
-      setHeatmapData(heatmapRes.status === 'fulfilled' ? heatmapRes.value : generateMockHeatmap());
-      setRankData(rankRes.status === 'fulfilled' ? rankRes.value : generateMockRank());
-      setTrendData(trendRes.status === 'fulfilled' ? trendRes.value : generateMockTrend());
-      setAlertData(alertRes.status === 'fulfilled' ? (Array.isArray(alertRes.value) ? alertRes.value : []) : generateMockAlerts());
-    } catch {
-      setOverview(generateMockOverview(month));
-      setHeatmapData(generateMockHeatmap());
-      setRankData(generateMockRank());
-      setTrendData(generateMockTrend());
-      setAlertData(generateMockAlerts());
+      if (overviewRes.status === 'fulfilled') setOverview(overviewRes.value);
+      if (heatmapRes.status === 'fulfilled') setHeatmapData(heatmapRes.value);
+      if (rankRes.status === 'fulfilled') setRankData(rankRes.value);
+      if (trendRes.status === 'fulfilled') setTrendData(trendRes.value);
+      if (alertRes.status === 'fulfilled') setAlertData(alertRes.value);
+
+      // Show error if any API failed
+      const failed = [overviewRes, heatmapRes, rankRes, trendRes, alertRes]
+        .filter(r => r.status === 'rejected');
+      if (failed.length > 0) {
+        message.warning('部分数据加载失败，显示可能不完整');
+      }
+    } catch (error) {
+      message.error('数据加载失败');
+      console.error('Dashboard fetch error:', error);
     } finally {
       setLoading(false);
     }
@@ -150,7 +76,7 @@ const Dashboard: React.FC = () => {
         formatter: (params: any) => {
           const d = params[0];
           const item = sorted[d.dataIndex];
-          return `<b>${item.base_name}</b><br/>覆盖率: ${item.coverage_rate}%<br/>通过: ${item.passed_steps}/${item.total_steps}`;
+          return `<b>${item.base_name}</b><br/>覆盖率: ${item.coverage_rate}%<br/>已覆盖: ${item.covered_steps}/${item.total_steps}`;
         },
       },
       grid: { left: 100, right: 40, top: 10, bottom: 20 },
@@ -197,11 +123,12 @@ const Dashboard: React.FC = () => {
   };
 
   const getHeatmapChartOption = () => {
-    const xData = MODULE_NAMES;
-    const yData = BASE_NAMES;
+    const baseNames = [...new Set(heatmapData.map(d => d.base_name))];
+    const moduleNames = [...new Set(heatmapData.map(d => d.module_name))];
+
     const data = heatmapData.map((item) => {
-      const xIdx = xData.indexOf(item.module_name);
-      const yIdx = yData.indexOf(item.base_name);
+      const xIdx = moduleNames.indexOf(item.module_name);
+      const yIdx = baseNames.indexOf(item.base_name);
       return [xIdx, yIdx, item.coverage_rate];
     });
 
@@ -209,19 +136,19 @@ const Dashboard: React.FC = () => {
       tooltip: {
         formatter: (params: any) => {
           const [x, y, value] = params.data;
-          return `<b>${yData[y]}</b> - ${xData[x]}<br/>覆盖率: ${value}%`;
+          return `<b>${baseNames[y]}</b> - ${moduleNames[x]}<br/>覆盖率: ${value}%`;
         },
       },
       grid: { left: 90, right: 60, top: 10, bottom: 50 },
       xAxis: {
         type: 'category',
-        data: xData,
+        data: moduleNames,
         axisLabel: { fontSize: 11, rotate: 30 },
         splitArea: { show: true },
       },
       yAxis: {
         type: 'category',
-        data: yData,
+        data: baseNames,
         axisLabel: { fontSize: 11 },
         splitArea: { show: true },
       },
@@ -259,21 +186,18 @@ const Dashboard: React.FC = () => {
   };
 
   const getTrendChartOption = () => {
-    const monthsSet = [...new Set(trendData.map((d) => d.month))].sort();
-    const basesSet = [...new Set(trendData.map((d) => d.base_name))];
+    const allMonths = [...new Set(trendData.flatMap(d => d.months))].sort();
+    const baseNames = trendData.map(d => d.base_name);
 
-    const series = basesSet.map((baseName, idx) => ({
-      name: baseName,
+    const series = trendData.map((item, idx) => ({
+      name: item.base_name,
       type: 'line' as const,
       smooth: true,
       symbol: 'circle',
       symbolSize: 6,
       lineStyle: { width: 2 },
       itemStyle: { color: COLORS[idx % COLORS.length] },
-      data: monthsSet.map((month) => {
-        const item = trendData.find((d) => d.base_name === baseName && d.month === month);
-        return item ? item.coverage_rate : null;
-      }),
+      data: item.rates,
     }));
 
     return {
@@ -288,7 +212,7 @@ const Dashboard: React.FC = () => {
         },
       },
       legend: {
-        data: basesSet,
+        data: baseNames,
         type: 'scroll',
         bottom: 0,
         textStyle: { fontSize: 11 },
@@ -298,7 +222,7 @@ const Dashboard: React.FC = () => {
       grid: { left: 50, right: 20, top: 10, bottom: 50 },
       xAxis: {
         type: 'category',
-        data: monthsSet,
+        data: allMonths,
         boundaryGap: false,
         axisLabel: { fontSize: 11 },
       },
@@ -323,7 +247,7 @@ const Dashboard: React.FC = () => {
     ? [
         {
           title: '整体覆盖率',
-          value: overview.overall_coverage,
+          value: overview.overall_rate,
           suffix: '%',
           icon: <DashboardOutlined />,
           color: '#1677ff',
@@ -339,7 +263,7 @@ const Dashboard: React.FC = () => {
         },
         {
           title: '新拓平均',
-          value: overview.xintuo_avg,
+          value: overview.xingtuo_avg,
           suffix: '%',
           icon: <TeamOutlined />,
           color: '#722ed1',
@@ -347,7 +271,7 @@ const Dashboard: React.FC = () => {
         },
         {
           title: '未通过工步',
-          value: overview.failed_steps,
+          value: overview.rejected_steps,
           suffix: '项',
           icon: <CloseCircleOutlined />,
           color: '#fa8c16',
@@ -427,7 +351,7 @@ const Dashboard: React.FC = () => {
             <Card
               title={
                 <span style={{ fontWeight: 600, fontSize: 15 }}>
-                  <BarChartIcon /> 9基地覆盖率排名
+                  <BarChartIcon /> 基地覆盖率排名
                 </span>
               }
               bordered={false}
@@ -445,7 +369,7 @@ const Dashboard: React.FC = () => {
             <Card
               title={
                 <span style={{ fontWeight: 600, fontSize: 15 }}>
-                  <HeatmapIcon /> 覆盖率热力图（基地 × 工步）
+                  <HeatmapIcon /> 覆盖率热力图（基地 × 板块）
                 </span>
               }
               bordered={false}
@@ -534,7 +458,7 @@ const Dashboard: React.FC = () => {
                           </div>
                           <div style={{ fontSize: 12, color: '#8c8c8c', lineHeight: 1.6 }}>{alert.message}</div>
                           <div style={{ fontSize: 11, color: '#bfbfbf', marginTop: 4 }}>
-                            {alert.base_name} · {alert.module_name} · {dayjs(alert.created_at).format('MM-DD HH:mm')}
+                            {alert.base_name} {alert.module_name ? `· ${alert.module_name}` : ''} · {dayjs(alert.created_at).format('MM-DD HH:mm')}
                           </div>
                         </div>
                       </div>

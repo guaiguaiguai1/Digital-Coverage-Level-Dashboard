@@ -1,26 +1,23 @@
 import client from './client';
-import type { AlertItem } from '../types';
+import type { AlertItem, AlertRule } from '../types';
 
 export interface AlertQueryParams {
+  alert_type?: string;
   severity?: string;
-  type?: string;
   is_resolved?: boolean;
-  base_id?: number;
-  page?: number;
-  page_size?: number;
 }
 
-export const getAlerts = async (params?: AlertQueryParams): Promise<{ items: AlertItem[]; total: number }> => {
+export const getAlerts = async (params?: AlertQueryParams): Promise<AlertItem[]> => {
   const response = await client.get('/alerts', { params });
   return response.data;
 };
 
-export const resolveAlert = async (id: number, resolution?: string): Promise<AlertItem> => {
-  const response = await client.post(`/alerts/${id}/resolve`, { resolution });
+export const resolveAlert = async (id: number): Promise<{ message: string; id: number }> => {
+  const response = await client.put(`/alerts/${id}/resolve`);
   return response.data;
 };
 
-export const getAlertRules = async (): Promise<any[]> => {
+export const getAlertRules = async (): Promise<AlertRule[]> => {
   const response = await client.get('/alerts/rules');
   return response.data;
 };

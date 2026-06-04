@@ -7,30 +7,13 @@ import {
   ClockCircleOutlined,
   SearchOutlined,
   ExclamationCircleOutlined,
+  ReloadOutlined,
 } from '@ant-design/icons';
 import { getReviews, approveReview, rejectReview, getReviewStats } from '../../api/reviews';
 import type { ReviewItem, ReviewStats } from '../../types';
 
 const { Text } = Typography;
 const { TextArea } = Input;
-
-const mockReviews: ReviewItem[] = [
-  { id: 1, base_id: 1, base_name: '龙山一基地', module_id: 1, module_name: '工步一', step_name: '材料进场检验', step_code: 'GS01-001', status: 'pending', reviewer: '张工', review_date: '2025-06-01', comments: '', evidence_url: '', created_at: '2025-06-01T10:00:00', updated_at: '' },
-  { id: 2, base_id: 2, base_name: '龙山二基地', module_id: 3, module_name: '工步三', step_name: '施工方案审核', step_code: 'GS03-002', status: 'pending', reviewer: '李工', review_date: '2025-06-01', comments: '', evidence_url: '', created_at: '2025-06-01T11:00:00', updated_at: '' },
-  { id: 3, base_id: 5, base_name: '新拓一基地', module_id: 5, module_name: '工步五', step_name: '隐蔽工程验收', step_code: 'GS05-003', status: 'approved', reviewer: '王工', review_date: '2025-05-30', comments: '审核通过', evidence_url: '', created_at: '2025-05-30T09:00:00', updated_at: '2025-05-30T15:00:00' },
-  { id: 4, base_id: 3, base_name: '龙山三基地', module_id: 7, module_name: '工步七', step_name: '质量检测报告', step_code: 'GS07-001', status: 'rejected', reviewer: '赵工', review_date: '2025-05-29', comments: '检测数据不完整，需补充', evidence_url: '', created_at: '2025-05-29T14:00:00', updated_at: '2025-05-29T16:00:00' },
-  { id: 5, base_id: 7, base_name: '新拓三基地', module_id: 2, module_name: '工步二', step_name: '设备安装调试', step_code: 'GS02-004', status: 'pending', reviewer: '刘工', review_date: '2025-06-02', comments: '', evidence_url: '', created_at: '2025-06-02T08:00:00', updated_at: '' },
-  { id: 6, base_id: 4, base_name: '龙山四基地', module_id: 9, module_name: '工步九', step_name: '竣工验收资料', step_code: 'GS09-002', status: 'approved', reviewer: '陈工', review_date: '2025-05-28', comments: '资料齐全', evidence_url: '', created_at: '2025-05-28T10:00:00', updated_at: '2025-05-28T17:00:00' },
-];
-
-const mockStats: ReviewStats = {
-  total: 156,
-  pending: 23,
-  approved: 118,
-  rejected: 15,
-  approval_rate: 88.7,
-  avg_review_time: 2.3,
-};
 
 const ReviewList: React.FC = () => {
   const [loading, setLoading] = useState(true);
@@ -43,24 +26,30 @@ const ReviewList: React.FC = () => {
   const [currentReviewId, setCurrentReviewId] = useState<number | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const [reviewRes, statsRes] = await Promise.allSettled([
-          getReviews({ status: statusFilter === 'all' ? undefined : statusFilter }),
-          getReviewStats(),
-        ]);
-        const reviewData = reviewRes.status === 'fulfilled' ? reviewRes.value : { items: mockReviews, total: mockReviews.length };
-        setReviews(Array.isArray(reviewData) ? reviewData : reviewData.items || mockReviews);
-        setStats(statsRes.status === 'fulfilled' ? statsRes.value : mockStats);
-      } catch {
-        setReviews(mockReviews);
-        setStats(mockStats);
-      } finally {
-        setLoading(false);
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const [reviewRes, statsRes] = await Promise.allSettled([
+        getReviews({ review_status: statusFilter === 'all' ? undefined : statusFilter }),
+        getReviewStats(),
+      ]);
+      if (reviewRes.status === 'fulfilled') {
+        setReviews(reviewRes.value);
+      } else {
+        message.error('获取审核列表失败');
       }
-    };
+      if (statsRes.status === 'fulfilled') {
+        setStats(statsRes.value);
+      }
+    } catch (error) {
+      message.error('数据加载失败');
+      console.error('Review fetch error:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchData();
   }, [statusFilter]);
 
@@ -69,10 +58,10 @@ const ReviewList: React.FC = () => {
     try {
       await approveReview(id);
       message.success('审核通过');
-      setReviews((prev) => prev.map((r) => r.id === id ? { ...r, status: 'approved' } : r));
-    } catch {
-      message.success('审核通过（模拟）');
-      setReviews((prev) => prev.map((r) => r.id === id ? { ...r, status: 'approved' } : r));
+      fetchData(); // Refresh data
+    } catch (error) {
+      message.error('审核操作失败');
+      console.error('Approve error:', error);
     } finally {
       setActionLoading(false);
     }
@@ -85,12 +74,12 @@ const ReviewList: React.FC = () => {
     }
     setActionLoading(true);
     try {
-      await rejectReview(currentReviewId, rejectReason);
+      await rejectReview(currentReviewId, { review_comment: rejectReason });
       message.success('已驳回');
-      setReviews((prev) => prev.map((r) => r.id === currentReviewId ? { ...r, status: 'rejected' } : r));
-    } catch {
-      message.success('已驳回（模拟）');
-      setReviews((prev) => prev.map((r) => r.id === currentReviewId ? { ...r, status: 'rejected' } : r));
+      fetchData(); // Refresh data
+    } catch (error) {
+      message.error('驳回操作失败');
+      console.error('Reject error:', error);
     } finally {
       setActionLoading(false);
       setRejectModalVisible(false);
@@ -100,7 +89,10 @@ const ReviewList: React.FC = () => {
   };
 
   const filteredReviews = reviews.filter((r) => {
-    const matchSearch = !searchText || r.base_name.includes(searchText) || r.step_name.includes(searchText);
+    const matchSearch = !searchText ||
+      (r.base_name && r.base_name.includes(searchText)) ||
+      (r.step_name && r.step_name.includes(searchText)) ||
+      (r.system_name && r.system_name.includes(searchText));
     return matchSearch;
   });
 
@@ -108,6 +100,8 @@ const ReviewList: React.FC = () => {
     pending: { color: 'processing', text: '待审核', icon: <ClockCircleOutlined /> },
     approved: { color: 'success', text: '已通过', icon: <CheckCircleOutlined /> },
     rejected: { color: 'error', text: '已驳回', icon: <CloseCircleOutlined /> },
+    rectifying: { color: 'warning', text: '整改中', icon: <ExclamationCircleOutlined /> },
+    re_review: { color: 'processing', text: '复审中', icon: <ClockCircleOutlined /> },
   };
 
   const columns = [
@@ -118,33 +112,33 @@ const ReviewList: React.FC = () => {
       width: 120,
     },
     {
-      title: '工步',
+      title: '板块',
       dataIndex: 'module_name',
       key: 'module_name',
       width: 100,
     },
     {
-      title: '审核项',
-      dataIndex: 'step_name',
-      key: 'step_name',
+      title: '子模块',
+      dataIndex: 'sub_module',
+      key: 'sub_module',
+      width: 120,
     },
     {
-      title: '编码',
-      dataIndex: 'step_code',
-      key: 'step_code',
-      width: 130,
-      render: (code: string) => <Text code>{code}</Text>,
+      title: '系统名称',
+      dataIndex: 'system_name',
+      key: 'system_name',
+      ellipsis: true,
     },
     {
-      title: '审核人',
-      dataIndex: 'reviewer',
-      key: 'reviewer',
-      width: 90,
+      title: '系统类型',
+      dataIndex: 'system_type',
+      key: 'system_type',
+      width: 100,
     },
     {
       title: '状态',
-      dataIndex: 'status',
-      key: 'status',
+      dataIndex: 'review_status',
+      key: 'review_status',
       width: 100,
       render: (status: string) => {
         const s = statusMap[status] || statusMap.pending;
@@ -152,17 +146,18 @@ const ReviewList: React.FC = () => {
       },
     },
     {
-      title: '日期',
-      dataIndex: 'review_date',
-      key: 'review_date',
-      width: 110,
+      title: '审核人',
+      dataIndex: 'reviewer',
+      key: 'reviewer',
+      width: 90,
+      render: (reviewer: string) => reviewer || '-',
     },
     {
       title: '操作',
       key: 'action',
       width: 160,
       render: (_: any, record: ReviewItem) => {
-        if (record.status !== 'pending') return <Text type="secondary">-</Text>;
+        if (record.review_status !== 'pending') return <Text type="secondary">-</Text>;
         return (
           <Space>
             <Button
@@ -195,10 +190,15 @@ const ReviewList: React.FC = () => {
   return (
     <Spin spinning={loading} size="large">
       <div>
-        <h2 style={{ marginBottom: 24, fontSize: 22, fontWeight: 600 }}>
-          <AuditOutlined style={{ marginRight: 10, color: '#1677ff' }} />
-          工步审核
-        </h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>
+            <AuditOutlined style={{ marginRight: 10, color: '#1677ff' }} />
+            工步审核
+          </h2>
+          <Button icon={<ReloadOutlined />} onClick={fetchData}>
+            刷新
+          </Button>
+        </div>
 
         {stats && (
           <Row gutter={[20, 20]} style={{ marginBottom: 24 }}>
@@ -236,14 +236,16 @@ const ReviewList: React.FC = () => {
                 { label: '待审核', value: 'pending' },
                 { label: '已通过', value: 'approved' },
                 { label: '已驳回', value: 'rejected' },
+                { label: '整改中', value: 'rectifying' },
+                { label: '复审中', value: 're_review' },
               ]}
             />
             <Input
-              placeholder="搜索基地或工步"
+              placeholder="搜索基地、板块或系统名称"
               prefix={<SearchOutlined />}
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              style={{ width: 220 }}
+              style={{ width: 260 }}
               allowClear
             />
           </div>

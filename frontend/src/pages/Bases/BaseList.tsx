@@ -1,42 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Row, Col, Progress, Tag, Spin, Empty, Input, Segmented, Typography } from 'antd';
+import { Card, Row, Col, Tag, Spin, Empty, Input, Segmented, Typography, message, Button } from 'antd';
 import {
   BankOutlined,
   SearchOutlined,
+  ReloadOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { getBases } from '../../api/bases';
-import type { Base } from '../../types';
+import { getBases, type Base } from '../../api/bases';
 
 const { Text } = Typography;
-
-const mockBases: Base[] = [
-  { id: 1, name: '龙山一基地', type: 'longshan', coverage_rate: 94.2, module_count: 11, passed_steps: 104, total_steps: 110, status: 'normal', created_at: '', updated_at: '' },
-  { id: 2, name: '龙山二基地', type: 'longshan', coverage_rate: 91.8, module_count: 11, passed_steps: 101, total_steps: 110, status: 'normal', created_at: '', updated_at: '' },
-  { id: 3, name: '龙山三基地', type: 'longshan', coverage_rate: 88.5, module_count: 11, passed_steps: 97, total_steps: 110, status: 'warning', created_at: '', updated_at: '' },
-  { id: 4, name: '龙山四基地', type: 'longshan', coverage_rate: 90.1, module_count: 11, passed_steps: 99, total_steps: 110, status: 'normal', created_at: '', updated_at: '' },
-  { id: 5, name: '新拓一基地', type: 'xintuo', coverage_rate: 85.3, module_count: 11, passed_steps: 94, total_steps: 110, status: 'normal', created_at: '', updated_at: '' },
-  { id: 6, name: '新拓二基地', type: 'xintuo', coverage_rate: 82.7, module_count: 11, passed_steps: 91, total_steps: 110, status: 'warning', created_at: '', updated_at: '' },
-  { id: 7, name: '新拓三基地', type: 'xintuo', coverage_rate: 78.9, module_count: 11, passed_steps: 87, total_steps: 110, status: 'critical', created_at: '', updated_at: '' },
-  { id: 8, name: '新拓四基地', type: 'xintuo', coverage_rate: 86.4, module_count: 11, passed_steps: 95, total_steps: 110, status: 'normal', created_at: '', updated_at: '' },
-  { id: 9, name: '新拓五基地', type: 'xintuo', coverage_rate: 81.2, module_count: 11, passed_steps: 89, total_steps: 110, status: 'warning', created_at: '', updated_at: '' },
-];
-
-const getCoverageColor = (rate: number) => {
-  if (rate >= 90) return '#52c41a';
-  if (rate >= 80) return '#faad14';
-  return '#ff4d4f';
-};
-
-const getStatusTag = (status: string) => {
-  const config: Record<string, { color: string; text: string }> = {
-    normal: { color: 'success', text: '正常' },
-    warning: { color: 'warning', text: '警告' },
-    critical: { color: 'error', text: '异常' },
-  };
-  const c = config[status] || config.normal;
-  return <Tag color={c.color}>{c.text}</Tag>;
-};
 
 const BaseList: React.FC = () => {
   const navigate = useNavigate();
@@ -45,26 +17,41 @@ const BaseList: React.FC = () => {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('全部');
 
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const data = await getBases();
+      setBases(data);
+    } catch (error) {
+      message.error('获取基地列表失败');
+      console.error('Base fetch error:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const data = await getBases();
-        setBases(data);
-      } catch {
-        setBases(mockBases);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchData();
   }, []);
 
   const filteredBases = bases.filter((b) => {
-    const matchSearch = b.name.includes(search);
-    const matchType = typeFilter === '全部' || (typeFilter === '龙山' && b.type === 'longshan') || (typeFilter === '新拓' && b.type === 'xintuo');
+    const matchSearch = b.name.includes(search) || b.code.includes(search);
+    const matchType = typeFilter === '全部' ||
+      (typeFilter === '龙山' && b.base_type.includes('龙山')) ||
+      (typeFilter === '新拓' && b.base_type.includes('新拓'));
     return matchSearch && matchType;
   });
+
+  const getStatusTag = (status: string) => {
+    const config: Record<string, { color: string; text: string }> = {
+      normal: { color: 'success', text: '正常' },
+      reviewed: { color: 'processing', text: '已审核' },
+      published: { color: 'success', text: '已发布' },
+      draft: { color: 'default', text: '草稿' },
+    };
+    const c = config[status] || { color: 'default', text: status };
+    return <Tag color={c.color}>{c.text}</Tag>;
+  };
 
   return (
     <Spin spinning={loading} size="large">
@@ -76,7 +63,7 @@ const BaseList: React.FC = () => {
           </h2>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
             <Input
-              placeholder="搜索基地名称"
+              placeholder="搜索基地名称或编码"
               prefix={<SearchOutlined />}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -88,6 +75,9 @@ const BaseList: React.FC = () => {
               value={typeFilter}
               onChange={(v) => setTypeFilter(v as string)}
             />
+            <Button icon={<ReloadOutlined />} onClick={fetchData}>
+              刷新
+            </Button>
           </div>
         </div>
 
@@ -111,42 +101,21 @@ const BaseList: React.FC = () => {
                     <div>
                       <Text strong style={{ fontSize: 16, display: 'block' }}>{base.name}</Text>
                       <Text type="secondary" style={{ fontSize: 12 }}>
-                        {base.type === 'longshan' ? '龙山系列' : '新拓系列'} · {base.module_count}个工步
+                        {base.code} · {base.base_type}
                       </Text>
                     </div>
                     {getStatusTag(base.status)}
                   </div>
 
-                  <div style={{ textAlign: 'center', margin: '20px 0' }}>
-                    <div style={{ position: 'relative', display: 'inline-block' }}>
-                      <Progress
-                        type="circle"
-                        percent={base.coverage_rate}
-                        size={100}
-                        strokeColor={getCoverageColor(base.coverage_rate)}
-                        trailColor="#f0f0f0"
-                        format={(percent) => (
-                          <span style={{ fontSize: 22, fontWeight: 700, color: getCoverageColor(base.coverage_rate!) }}>
-                            {percent}%
-                          </span>
-                        )}
-                      />
+                  <div style={{ textAlign: 'center', margin: '20px 0', padding: '16px', background: '#fafafa', borderRadius: 8 }}>
+                    <Text type="secondary" style={{ fontSize: 12 }}>基地编码</Text>
+                    <div style={{ fontSize: 18, fontWeight: 600, color: '#1677ff', marginTop: 4 }}>
+                      {base.code}
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: '12px 0 0', borderTop: '1px solid #f0f0f0' }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 18, fontWeight: 600, color: '#52c41a' }}>{base.passed_steps}</div>
-                      <div style={{ fontSize: 11, color: '#8c8c8c' }}>已通过</div>
-                    </div>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 18, fontWeight: 600, color: '#ff4d4f' }}>{base.total_steps - base.passed_steps}</div>
-                      <div style={{ fontSize: 11, color: '#8c8c8c' }}>未通过</div>
-                    </div>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 18, fontWeight: 600, color: '#1677ff' }}>{base.total_steps}</div>
-                      <div style={{ fontSize: 11, color: '#8c8c8c' }}>总计</div>
-                    </div>
+                  <div style={{ display: 'flex', justifyContent: 'center', padding: '12px 0 0', borderTop: '1px solid #f0f0f0' }}>
+                    <Tag color="blue">{base.base_type}</Tag>
                   </div>
                 </Card>
               </Col>
